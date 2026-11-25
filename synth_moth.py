@@ -194,7 +194,6 @@ class TwitchChatBot(QObject):
 
             print(f"✅ Бот запущен и присоединяется к каналу #{self.TARGET_CHANNEL}")
 
-            # chat.start() блокирует — запускаем в отдельном потоке
             await asyncio.to_thread(self.chat.start)
         except Exception as e:
             error_msg = f"Критическая ошибка запуска бота: {e}"
@@ -227,7 +226,6 @@ class TwitchChatBot(QObject):
     async def on_message(self, msg: EventData):
         print(f"{msg}")
         print(f"{msg.user.name}: {msg.text}")
-        # Здесь можно эмитировать сигналы в QML, если нужно показывать сообщенияglobal chat
         msgText = msg.text
         msgText = strip_tags(msgText)
         msgColor = msg.user.color if msg.user.color != None and msg.user.color != "None" else "#FFFFFF"
@@ -279,8 +277,10 @@ class TwitchChatBot(QObject):
                 dice_size = int(dices[1])
             await cmd.reply(self.dice_roll(dice_quant, dice_size))
 
+    # this will be called whenever the !discord command is issued
     async def ds_command(self, cmd: ChatCommand):
         await cmd.reply("https://discord.gg/RnpYD7vgP2")
 
+    # this will be called whenever the !uptime command is issued
     async def uptime_command(self, cmd: ChatCommand):
         await cmd.reply(str(datetime.datetime.now() - self.START_TIME))

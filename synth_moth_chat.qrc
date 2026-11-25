@@ -3,5 +3,6 @@
         <file>qtquickcontrols2.conf</file>
         <file>view.qml</file>
         <file>qmlComponents/ChatContextMenu.qml</file>
+        <file>qmlComponents/ChatWindow.qml</file>
     </qresource>
 </RCC>

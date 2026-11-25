@@ -21,136 +21,59 @@ ApplicationWindow {
     Material.theme: Material.Dark
     Material.accent: Material.Red
     title: "SynthMoth"
-    property string colorMsg: "#FFFFFF"
     property int counter: 0
 
     Bridge {
         id: bridge
     }
 
-    Components.ChatContextMenu {
-        id: chatMenu
-    }
-
     property QtObject chat
+    property var chatWindow: null
 
     GridLayout {
         id: grid
         columns: 2
-        Item{
-            Layout.alignment: Qt.AlignLeft
-            width: 500
-            height: 800
 
-            Rectangle {
-                id: chatBackground
-                anchors.fill: parent
-                radius: 14
-                opacity: chatView.opacity
-                
-                // Тёмный полупрозрачный фон
-                color: "#B30D0D12"                    // чуть с синевой, выглядит дороже
-                
-                border.color: "#33FFFFFF"
-                border.width: 1
-
-                // Очень лёгкий внутренний градиент (опционально)
-                gradient: Gradient {
-                    GradientStop { position: 0.0; color: "#C9101018" }
-                    GradientStop { position: 1.0; color: "#A00A0A10" }
-                }
-            }
-
-            Timer {
-                id: timerchat
-                interval: 4000
-                onTriggered: opacityAnimation.start()
-            }
-
-            ListView {
-                id: chatView
-                anchors.fill: parent
-                model: chatList
-                delegate: chatDelegate
-                clip: true
-                spacing: 4
-                contentHeight: chatView.contentHeight
-
-                ScrollBar.vertical: ScrollBar {
-                    parent: chatView.parent
-                    anchors.top: chatView.top
-                    anchors.left: chatView.right
-                    anchors.bottom: chatView.bottom
-                    Material.accent: Material.BlueGrey
-                }
-            
-                onCountChanged: {
-                    if (count > 0) {
-                        Qt.callLater(function() {
-                            positionViewAtEnd()
+    ColumnLayout {
+        id: chatWindowColumn
+        spacing: 2
+        Layout.columnSpan: 1
+        Layout.preferredWidth: 400
+        Layout.preferredHeight: 400
+        Layout.fillWidth: true
+        Button {
+            id: chatWindowButton
+            text: chatWindow === null ? "Open Chat" : "Close Chat"
+            highlighted: true
+            Material.accent: Material.Blue
+            onClicked: {
+                if (chatWindow === null) {
+                    var component = Qt.createComponent("qrc:/qmlComponents/ChatWindow.qml")
+                    if (component.status === Component.Ready) {
+                        chatWindow = component.createObject(null)
+                        chatWindow.twitchBot = twitchBot
+                        chatWindow.closing.connect(function() {
+                            chatWindow.destroy()
+                            chatWindow = null
                         })
+                    } else {
+                        console.error("Ошибка загрузки ChatWindow:", component.errorString())
                     }
+                    chatWindow.show()
+                    chatWindow.raise()
+                    chatWindow.requestActivate()
                 }
-            }
-            NumberAnimation {
-                id: opacityAnimation
-                target: chatView
-                property: "opacity"
-                to: 0
-                duration: 2000
-            }
-
-            ListModel {
-                id: chatList
-            }
-
-            Component {
-                id: chatDelegate
-                Item {
-                    width: chatView.width
-                    height: chatMsg.implicitHeight + 8
-
-                    property string nick: model.nick
-
-                    Rectangle { // фон при наведении
-                        anchors.fill: parent
-                        color: mouseArea.containsMouse ? "#22ffffff" : "transparent"
-                        radius: 4
-                    }
-
-                    Text {
-                        id: chatMsg
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        leftPadding: 8
-                        rightPadding: 8
-                        text: model.msg
-                        textFormat: Text.StyledText
-                        wrapMode: Text.WordWrap
-                        font.pointSize: 15
-                        font.family: "Papyrus"
-                        font.italic: true
-                        color: colorMsg
-                    }
-
-                    MouseArea {
-                        id: mouseArea
-                        anchors.fill: parent
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-
-                        onClicked: (mouse) => {
-                            if (mouse.button === Qt.RightButton || mouse.button === Qt.LeftButton) {
-                                chatMenu.user = nick
-                                chatMenu.popup()
-                            }
-                        }
-                    }
+                else {
+                    chatWindow.close()
                 }
             }
         }
+        ComboBox {
+            id: borderComboBox
+            model: bridge.getBorderList()
+            onActivated: chatWindow.borderSource = "file:///C:/Users/galts/OneDrive/Рабочий стол/synth_moth/borders/" + currentValue
+        }
+    }
 
         ColumnLayout {
             id: rightcolumn
@@ -230,7 +153,7 @@ ApplicationWindow {
                     id: sred
                     value: 0.5
                     onValueChanged: {
-                        colorMsg = bridge.getTextColor(sredlabel.text, value, colorMsg)
+                        chatWindow.setTextColor(bridge.getTextColor(sredlabel.text, value, chatWindow.colorMsg))
                     }
                 }
             }
@@ -250,7 +173,7 @@ ApplicationWindow {
                     id: sgreen
                     value: 0.5
                     onValueChanged: {
-                        colorMsg = bridge.getTextColor(sgreenlabel.text, value, colorMsg)
+                        chatWindow.setTextColor(bridge.getTextColor(sgreenlabel.text, value, chatWindow.colorMsg))
                     }
                 }
             }
@@ -270,7 +193,7 @@ ApplicationWindow {
                     id: sblue
                     value: 0.5
                     onValueChanged: {
-                        colorMsg = bridge.getTextColor(sbluelabel.text, value, colorMsg)
+                        chatWindow.setTextColor(bridge.getTextColor(sbluelabel.text, value, chatWindow.colorMsg))
                     }
                 }
             }
@@ -279,12 +202,11 @@ ApplicationWindow {
 
                 Button {
                     id: visiblechat
-                    text: chatView.opacity === 1 ? "Hide" : "Show"
+                    text: chatWindow && chatWindow.chatOpacity === 1 ? "Hide" : "Show"
                     highlighted: true
                     Material.accent: Material.BlueGrey
                     onClicked: {
-                        opacityAnimation.stop()
-                        chatView.opacity = chatView.opacity === 1 ? 0 : 1
+                        chatWindow.chatOpacity === 1 ? chatWindow.hideChat() : chatWindow.showChat()
                     }
                 }
                 Button {
@@ -293,25 +215,10 @@ ApplicationWindow {
                     highlighted: true
                     Material.accent: Material.BlueGrey
                     onClicked: {
-                        chatList.append({"nick": "huesos", "msg": "huesos: ya hochu pizzu" + chatView.count})
-                        page.counter += 1
+                        chatWindow.test()
                     }
                 }
             }
-        }
-    }
-
-    Connections {
-        target: twitchBot
-
-        function onMessageReceived(user_name, message, user_color) {
-            console.log(user_name.length)
-            var userLen = user_name.length - 36
-            var msg = "<font color=\"" + user_color + "\"><b>" + user_name + "</b></font><font>:" + message + "</font>"
-            chatList.append({"nick": user_name, "msg": msg})
-            chatView.opacity = 1
-            opacityAnimation.stop()
-            timerchat.restart()
         }
     }
 }

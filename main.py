@@ -53,6 +53,13 @@ class Bridge(QObject):
         else:
             return size
 
+    @Slot(result=list)
+    def getBorderList(self):
+        #TODO подумать над дальшнейшим улучшением
+        borders_path = os.path.dirname(__file__) + "\\borders\\"
+        return [f for f in os.listdir(borders_path) if os.path.isfile(os.path.join(borders_path, f))]
+
+
 os.environ["QT_QPA_PLATFORM"] = "windows"
 
 def main():
@@ -86,7 +93,6 @@ def main():
     sys.exit(app.exec())
 
 if __name__ == "__main__":
-    # Этот способ самый надёжный с QtAsyncio
     try:
         main()
     except Exception as e:
