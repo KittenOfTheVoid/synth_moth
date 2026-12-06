@@ -11,6 +11,7 @@ import os
 import random
 import re
 import requests
+from extention_emotes import EmoteManager
 from html.parser import HTMLParser
 from io import StringIO
 from PySide6.QtCore import QObject, Signal, Slot, QUrl, Property
@@ -60,7 +61,7 @@ def strip_tags(html):
 class TwitchChatBot(QObject):
     banUser = Signal(str, int)           # user: str, duration_seconds: int
     botStatusChanged = Signal(bool)      # true = запущен, false = остановлен
-    messageReceived = Signal(str, str, str) # username, message, user_color
+    messageReceived = Signal(str, "QVariantList", str) # username, segments, user_color
 
     def __init__(self, app_id: str, app_secret: str, target_channel: str):
         super().__init__()
@@ -194,6 +195,12 @@ class TwitchChatBot(QObject):
 
             print(f"✅ Бот запущен и присоединяется к каналу #{self.TARGET_CHANNEL}")
 
+            user = await first(self.twitch.get_users(logins=[self.TARGET_CHANNEL]))
+            self._emoteManager = EmoteManager(user.id)
+            await self._emoteManager.load_bttv()
+            await self._emoteManager.load_7tv()
+
+            self.emotes = self._emoteManager.get_emotes()
             await asyncio.to_thread(self.chat.start)
         except Exception as e:
             error_msg = f"Критическая ошибка запуска бота: {e}"
@@ -225,12 +232,78 @@ class TwitchChatBot(QObject):
     # this will be called whenever a message in a channel was send by either the bot OR another user
     async def on_message(self, msg: EventData):
         print(f"{msg}")
+        print(f"{msg.emotes}")
         print(f"{msg.user.name}: {msg.text}")
         msgText = msg.text
         msgText = strip_tags(msgText)
         msgColor = msg.user.color if msg.user.color != None and msg.user.color != "None" else "#FFFFFF"
-        self.messageReceived.emit(f'<font color="{msgColor}"><b>{strip_tags(msg.user.name)}</b></font>', msgText, msgColor)
+        message_segments = await self.parse_message(msgText, msg.emotes)
+        self.messageReceived.emit(f'{strip_tags(msg.user.name)}', message_segments, msgColor)
         print(f'in {msg.room.name}, {msg.user.name} color: {msg.user.color} said: {msg.text}')
+
+    async def parse_message(self, text: str, twitch_emotes: dict | None) -> list[dict]:
+        segments = []
+        
+        # --- 1. Сначала обрабатываем Twitch-эмоуты по позициям ---
+        if twitch_emotes:
+            # Собираем все диапазоны
+            ranges = []
+            for emote_id, positions in twitch_emotes.items():
+                for pos in positions:
+                    start, end = int(pos['start_position']), int(pos['end_position'])
+                    ranges.append((start, end, emote_id))
+            
+            ranges.sort(key=lambda x: x[0])  # по порядку в тексте
+            
+            last = 0
+            for start, end, emote_id in ranges:
+                # Текст до эмоута
+                if start > last:
+                    segments.append({"type": "text", "value": text[last:start]})
+                url = f"https://static-cdn.jtvnw.net/emoticons/v2/{emote_id}/default/dark/2.0"
+                segments.append({
+                    "type": "emote",
+                    "url": url,
+                    "code": text[start:end+1],
+                    "provider": "twitch"
+                })
+                last = end + 1
+            
+            # Остаток текста после последнего эмоута
+            if last < len(text):
+                segments.append({"type": "text", "value": text[last:]})
+        else:
+            segments.append({"type": "text", "value": text})
+
+        # --- 2. Теперь в текстовых сегментах ищем BTTV / 7TV ---
+        final_segments = []
+        for seg in segments:
+            if seg["type"] != "text":
+                final_segments.append(seg)
+                continue
+            
+            # Разбиваем текст и ищем известные коды
+            words = seg["value"].split(" ")
+            buffer = ""
+            
+            for i, word in enumerate(words):
+                if word in self.emotes:          # словарь BTTV + 7TV
+                    if buffer:
+                        final_segments.append({"type": "text", "value": buffer})
+                        buffer = ""
+                    final_segments.append({
+                        "type": "emote",
+                        "url": self.emotes[word],
+                        "code": word,
+                        "provider": "3rdparty"
+                    })
+                else:
+                    buffer += word + (" " if i < len(words) - 1 else "")
+            
+            if buffer:
+                final_segments.append({"type": "text", "value": buffer})
+
+        return final_segments
 
     async def on_sub(self, sub_event: ChatSub):
         print(f"Подписка от {sub_event.user.name}")

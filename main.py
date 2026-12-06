@@ -48,7 +48,7 @@ class Bridge(QObject):
     @Slot(float, result=int)
     def getSize(self, s):
         size = int(s * 34)
-        if size <= 0:
+        if size <= 1:
             return 1
         else:
             return size

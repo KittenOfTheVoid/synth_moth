@@ -133,7 +133,7 @@ ApplicationWindow {
                     id: slider
                     value: 0.5
                     onValueChanged: {
-                        //leftlabel.font.pointSize = bridge.getSize(value)
+                        chatWindow.setTextSize(bridge.getSize(value))
                     }
                 }
             }
