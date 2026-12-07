@@ -14,6 +14,7 @@ ApplicationWindow {
 
     property var twitchBot: null
     property real chatOpacity: 1.0
+    property real sizeMsg: 15
     property string colorMsg: "#FFFFFF"
     property string borderSource: "file:///C:/Users/galts/OneDrive/Рабочий стол/synth_moth/borders/empty_border.png"
     
@@ -34,8 +35,12 @@ ApplicationWindow {
         colorMsg = color
     }
 
+    function setTextSize(size) {
+        sizeMsg = size
+    }
+
     function test() {
-        chatList.append({"nick": "huesos", "msg": "huesos: ya hochu pizzu" + chatView.count})
+        chatList.append({"nick": "huesos", "segmentsJson": JSON.stringify([{"type":"text", "value":"ya hochu pizzu" + chatView.count}])})
         page.counter += 1
     }
 
@@ -159,11 +164,23 @@ ApplicationWindow {
 
     Component {
         id: chatDelegate
+
         Item {
             width: chatView.width
-            height: chatMsg.implicitHeight + 10
+            height: content.implicitHeight + 12
 
             property string nick: model.nick
+            property string userColor: model.userColor || "#FFFFFF"
+
+            // Парсим обратно в массив
+            property var segments: {
+                try {
+                    return JSON.parse(model.segmentsJson || "[]")
+                } catch (e) {
+                    console.log("Ошибка парса segments:", e)
+                    return []
+                }
+            }
 
             Rectangle {
                 // фон при наведении
@@ -171,31 +188,71 @@ ApplicationWindow {
                 color: mouseArea.containsMouse ? "#22ffffff" : "transparent"
                 radius: 6
             }
+            // Сегменты сообщения
+            Flow {
+                id: content
+                width: parent.width - 90
+                spacing: 2
 
-            Text {
-                id: chatMsg
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                leftPadding: 8
-                rightPadding: 8
-                text: model.msg
-                textFormat: Text.StyledText
-                wrapMode: Text.WordWrap
-                font.pointSize: 15
-                font.family: "Papyrus"
-                font.italic: true
-                color: colorMsg
+                // Ник
+                Text {
+                    text: "<b>" + nick + "</b>:"
+                    color: userColor
+                    font.pointSize: 15
+                    font.family: "Papyrus"
+                    textFormat: Text.RichText
+                    verticalAlignment: Text.AlignVCenter
+                }
+
+                Repeater {
+                    model: segments
+
+                    Item {
+                        width: seg && seg.type === "emote" ? 28 : (loader.item ? loader.item.width : 0)
+                        height: seg && seg.type === "emote" ? 28 : (loader.item ? loader.item.implicitHeight : 0)
+
+                        property var seg: modelData
+
+                        Loader {
+                            id: loader
+                            anchors.verticalCenter: parent.verticalCenter
+
+                            sourceComponent: seg && seg.type === "emote"
+                                            ? emoteComponent
+                                            : textComponent
+
+                            onLoaded: {
+                                if (!item || !seg) return
+
+                                if (seg.type === "emote") {
+                                    item.source = seg.url || ""
+                                } else {
+                                    item.text = seg.value || ""
+                                }
+                            }
+
+                            Binding {
+                                target: loader.item
+                                property: "segmentColor"
+                                value: chatWindow.colorMsg
+                                when: loader.item && seg && seg.type === "text"
+                            }
+                            Binding {
+                                target: loader.item
+                                property: "segmentSize"
+                                value: chatWindow.sizeMsg
+                                when: loader.item && seg && seg.type === "text"
+                            }
+                        }
+                    }
+                }
             }
 
             MouseArea {
                 id: mouseArea
                 anchors.fill: parent
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-
-                onClicked: function(mouse) {
+                onClicked: {
                     chatMenu.user = nick
                     chatMenu.popup()
                 }
@@ -203,17 +260,47 @@ ApplicationWindow {
         }
     }
 
+    // Компоненты
+    Component {
+        id: textComponent
+        Text {
+            property color segmentColor: chatWindow.colorMsg
+            property real segmentSize: chatWindow.sizeMsg
+
+            color: segmentColor
+            font.pointSize: segmentSize
+            font.family: "Papyrus"
+            verticalAlignment: Text.AlignVCenter
+            width: Math.min(implicitWidth, chatView.width - 90)
+            wrapMode: Text.Wrap
+        }
+    }
+
+    Component {
+        id: emoteComponent
+        AnimatedImage {
+            width: 28
+            height: 28
+            fillMode: Image.PreserveAspectFit
+            asynchronous: true
+            smooth: true
+            playing: true
+            cache: true
+        }
+    }
     // ===== Приём сообщений =====
     Connections {
         target: twitchBot
 
-        function onMessageReceived(user_name, message, user_color) {
+        function onMessageReceived(user_name, segments_list, user_color) {
             if (!twitchBot)
                 return
-            console.log(user_name.length)
-            var userLen = user_name.length - 36
-            var msg = "<font color=\"" + user_color + "\"><b>" + user_name + "</b></font><font>:" + message + "</font>"
-            chatList.append({"nick": user_name, "msg": msg})
+            console.log("segmentsJson:", JSON.stringify(segments_list))
+            chatList.append({
+                "nick": user_name,
+                "segmentsJson": JSON.stringify(segments_list),
+                "userColor": user_color
+            })
             opacityAnimation.stop()
             chatOpacity = 1
             timerchat.restart()

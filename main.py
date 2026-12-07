@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 from dotenv import dotenv_values
 from dotenv import load_dotenv
+from configparser import ConfigParser
 
 from PySide6.QtCore import QObject, Slot, Signal, QThread, Property, QUrl
 from PySide6.QtGui import QGuiApplication
@@ -17,41 +18,79 @@ from synth_moth import TwitchChatBot
 
 QML_IMPORT_NAME = "io.qt.textproperties"
 QML_IMPORT_MAJOR_VERSION = 1
+SETTINGS_FILE_PATH = os.path.dirname(__file__) + "\\settings.ini"
 
 @QmlElement
 class Bridge(QObject):
     def __init__(self, parent=None):
         super().__init__(parent)
 
+    def read_settings(self):
+        self.settings_object.read(SETTINGS_FILE_PATH)
+        self.settings_values = self.settings_object
+
+    def write_settings(self):
+        with open(SETTINGS_FILE_PATH, 'w') as settings:
+            self.settings_object = self.settings_values
+            self.settings_object.write(settings)
+
+    @Slot()
+    def initSettings(self):
+        self.settings_values = None
+        self.settings_object = ConfigParser()
+        self.changed = False
+
+        if not os.path.exists(SETTINGS_FILE_PATH)\
+            or (self.settings_object.read(SETTINGS_FILE_PATH) and "ChatSettings" not in self.settings_object):
+            with open(SETTINGS_FILE_PATH, 'w') as settings:
+                self.settings_object.clear()
+                self.settings_object["ChatSettings"] = {
+                    "colorMsg": "#ffffff",
+                    "sizeMsg": "15"
+                }
+                print(self.settings_object)
+                self.settings_object.write(settings)
+
+        self.read_settings()
+
+    @Slot()
+    def writeSettings(self):
+        if self.changed:
+            self.write_settings()
+
     @Slot(str, float, str, result=str)
     def getTextColor(self, s, v, c):
+        self.changed = True
         colorIntensity = int(v * 255)
         colorIntensityHex = "" + hex(colorIntensity)[2:]
         if s.lower() == "sred":
-            return c[0]+colorIntensityHex.zfill(2)+c[3:]
+            self.settings_values["ChatSettings"]["colorMsg"] = c[0]+colorIntensityHex.zfill(2)+c[3:]
         elif s.lower() == "sgreen":
-            return c[0:3]+colorIntensityHex.zfill(2)+c[5:]
+            self.settings_values["ChatSettings"]["colorMsg"] = c[0:3]+colorIntensityHex.zfill(2)+c[5:]
         elif s.lower() == "sblue":
-            return c[0:5]+colorIntensityHex.zfill(2)
+            self.settings_values["ChatSettings"]["colorMsg"] = c[0:5]+colorIntensityHex.zfill(2)
 
-    @Slot(str, result=str)
-    def getColor(self, s):
-        if s.lower() == "red":
-            return "#ef9a9a"
-        elif s.lower() == "green":
-            return "#a5d6a7"
-        elif s.lower() == "blue":
-            return "#90caf9"
-        else:
-            return "white"
+        return self.settings_values["ChatSettings"]["colorMsg"]
+
+    @Slot(result=str)
+    def loadColor(self):
+        return self.settings_values["ChatSettings"]["colorMsg"]
+    
+    @Slot(result=str)
+    def loadSize(self):
+        return self.settings_values["ChatSettings"]["sizeMsg"]
 
     @Slot(float, result=int)
     def getSize(self, s):
+        self.changed = True
         size = int(s * 34)
+
         if size <= 1:
-            return 1
+            self.settings_values["ChatSettings"]["sizeMsg"] = '1'
         else:
-            return size
+            self.settings_values["ChatSettings"]["sizeMsg"] = str(size)
+
+        return int(self.settings_values["ChatSettings"]["sizeMsg"])
 
     @Slot(result=list)
     def getBorderList(self):

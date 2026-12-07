@@ -29,51 +29,61 @@ ApplicationWindow {
 
     property QtObject chat
     property var chatWindow: null
+    property bool loadingSettings: false
 
     GridLayout {
         id: grid
         columns: 2
 
-    ColumnLayout {
-        id: chatWindowColumn
-        spacing: 2
-        Layout.columnSpan: 1
-        Layout.preferredWidth: 400
-        Layout.preferredHeight: 400
-        Layout.fillWidth: true
-        Button {
-            id: chatWindowButton
-            text: chatWindow === null ? "Open Chat" : "Close Chat"
-            highlighted: true
-            Material.accent: Material.Blue
-            onClicked: {
-                if (chatWindow === null) {
-                    var component = Qt.createComponent("qrc:/qmlComponents/ChatWindow.qml")
-                    if (component.status === Component.Ready) {
-                        chatWindow = component.createObject(null)
-                        chatWindow.twitchBot = twitchBot
-                        chatWindow.closing.connect(function() {
-                            chatWindow.destroy()
-                            chatWindow = null
-                        })
-                    } else {
-                        console.error("Ошибка загрузки ChatWindow:", component.errorString())
+        ColumnLayout {
+            id: chatWindowColumn
+            spacing: 2
+            Layout.columnSpan: 1
+            Layout.preferredWidth: 400
+            Layout.preferredHeight: 400
+            Layout.fillWidth: true
+            Button {
+                id: chatWindowButton
+                text: chatWindow === null ? "Open Chat" : "Close Chat"
+                highlighted: true
+                Material.accent: Material.Blue
+                onClicked: {
+                    if (chatWindow === null) {
+                        var component = Qt.createComponent("qrc:/qmlComponents/ChatWindow.qml")
+                        if (component.status === Component.Ready) {
+                            chatWindow = component.createObject(null)
+                            chatWindow.twitchBot = twitchBot
+                            chatWindow.closing.connect(function() {
+                                chatWindow.destroy()
+                                chatWindow = null
+                            })
+                        } else {
+                            console.error("Ошибка загрузки ChatWindow:", component.errorString())
+                        }
+                        chatWindow.show()
+                        chatWindow.raise()
+                        chatWindow.requestActivate()
+                        loadingSettings = true
+                        var loadedColor =  Qt.color(bridge.loadColor())
+                        var loadedSize = bridge.loadSize()
+                        sred.value = loadedColor.r
+                        sblue.value = loadedColor.b
+                        sgreen.value = loadedColor.g
+                        ssize.value = loadedSize/34
+                        loadingSettings = false
                     }
-                    chatWindow.show()
-                    chatWindow.raise()
-                    chatWindow.requestActivate()
-                }
-                else {
-                    chatWindow.close()
+                    else {
+                        chatWindow.close()
+                        bridge.writeSettings()
+                    }
                 }
             }
+            ComboBox {
+                id: borderComboBox
+                model: bridge.getBorderList()
+                onActivated: chatWindow.borderSource = "file:///C:/Users/galts/OneDrive/Рабочий стол/synth_moth/borders/" + currentValue
+            }
         }
-        ComboBox {
-            id: borderComboBox
-            model: bridge.getBorderList()
-            onActivated: chatWindow.borderSource = "file:///C:/Users/galts/OneDrive/Рабочий стол/synth_moth/borders/" + currentValue
-        }
-    }
 
         ColumnLayout {
             id: rightcolumn
@@ -130,9 +140,11 @@ ApplicationWindow {
                 Slider {
                     width: rightcolumn.width*0.6
                     Layout.alignment: Qt.AlignRight
-                    id: slider
+                    id: ssize
                     value: 0.5
                     onValueChanged: {
+                        if (!chatWindow)
+                            return
                         chatWindow.setTextSize(bridge.getSize(value))
                     }
                 }
@@ -153,6 +165,8 @@ ApplicationWindow {
                     id: sred
                     value: 0.5
                     onValueChanged: {
+                        if (!chatWindow)
+                            return
                         chatWindow.setTextColor(bridge.getTextColor(sredlabel.text, value, chatWindow.colorMsg))
                     }
                 }
@@ -173,6 +187,8 @@ ApplicationWindow {
                     id: sgreen
                     value: 0.5
                     onValueChanged: {
+                        if (!chatWindow)
+                            return
                         chatWindow.setTextColor(bridge.getTextColor(sgreenlabel.text, value, chatWindow.colorMsg))
                     }
                 }
@@ -193,6 +209,8 @@ ApplicationWindow {
                     id: sblue
                     value: 0.5
                     onValueChanged: {
+                        if (!chatWindow)
+                            return
                         chatWindow.setTextColor(bridge.getTextColor(sbluelabel.text, value, chatWindow.colorMsg))
                     }
                 }
@@ -206,6 +224,8 @@ ApplicationWindow {
                     highlighted: true
                     Material.accent: Material.BlueGrey
                     onClicked: {
+                        if (!chatWindow)
+                            return
                         chatWindow.chatOpacity === 1 ? chatWindow.hideChat() : chatWindow.showChat()
                     }
                 }
@@ -215,10 +235,21 @@ ApplicationWindow {
                     highlighted: true
                     Material.accent: Material.BlueGrey
                     onClicked: {
+                        if (!chatWindow)
+                            return
                         chatWindow.test()
                     }
                 }
             }
         }
+    }
+
+    Component.onCompleted: {
+        bridge.initSettings()
+    }
+
+    onClosing: {
+        bridge.writeSettings()
+        chatWindow.close()
     }
 }
